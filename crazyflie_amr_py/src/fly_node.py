@@ -47,12 +47,26 @@ class FlyNode(Node):
         self.disarm_future = None
         self.stop_reason = ''
         self.last_wait_report = None
+        self.last_reported_state = None
         self.ctrl_timer = self.create_timer(0.01, self.control_func)
         self.get_logger().info(
             f'Waiting for tuner readiness; fixed thrust={self.fly_active_thrust}, '
             f'maximum thrust duration={self.max_run_s}s')
 
     def publish_state(self):
+        if self.state != self.last_reported_state:
+            details = {
+                'WAITING': 'waiting for tuner READY and arming service',
+                'ARMING': f'arm request sent to /{self.cf}/arm; waiting for RPC response',
+                'ZEROING': 'arm RPC completed; publishing zero thrust for 0.5 seconds',
+                'RUNNING': f'publishing constant thrust {self.fly_active_thrust}; '
+                           f'time limit {self.max_run_s}s (not physical motor feedback)',
+                'STOPPING': f'zero thrust; stopping because: {self.stop_reason}',
+                'STOPPED': 'zero thrust; stop/disarm RPC sequence completed',
+                'ERROR': 'zero thrust; shutdown/disarm unconfirmed; check server output',
+            }
+            self.get_logger().info(f'Flight state {self.state}: {details.get(self.state, "")}')
+            self.last_reported_state = self.state
         self.state_pub.publish(String(data=self.state))
 
     def status_callback(self, msg):
