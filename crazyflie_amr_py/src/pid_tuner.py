@@ -80,18 +80,18 @@ class PIDTunerNode(Node):
 
         # Configure these from calibration/lab measurements before using them.
         # None means unset, rather than an experimentally validated value.
-        self.target_accel = None
-        self.accel_error_scale = None  # Positive normalization scale in g
-        self.gyro_variance_scale = None  # Positive scale in (deg/s)^2
+        self.target_accel = (0,005716,0.001353,0.999608)
+        self.accel_error_scale =  0.05 # Positive normalization scale in g
+        self.gyro_variance_scale = 0.30  # Positive scale in (deg/s)^2
         # Stability limits: all three measurements must be below their limits.
-        self.accel_error_threshold = None  # g
-        self.gyro_variance_threshold = None  # (deg/s)^2
-        self.mean_pitch_rate_threshold = None  # Absolute mean rate, deg/s
+        self.accel_error_threshold = 0.05  # g
+        self.gyro_variance_threshold = 0.30  # (deg/s)^2
+        self.mean_pitch_rate_threshold = 0.30  # Absolute mean rate, deg/s
 
         # Oscillation limit = max(absolute floor, ratio * best stable variance).
         self.oscillation_variance_floor = None  # (deg/s)^2; used without a baseline too
         self.oscillation_variance_ratio = None  # Dimensionless, greater than 1
-        self.pitch_rate_deadband = None  # deg/s; ignore reversals inside sensor noise
+        self.pitch_rate_deadband = 0.50 # deg/s; ignore reversals inside sensor noise
         self.min_pitch_reversals = None  # Required sign reversals per window
         self.kp_step = None
         self.kd_step = None
