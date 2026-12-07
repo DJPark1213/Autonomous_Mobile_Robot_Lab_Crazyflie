@@ -80,7 +80,7 @@ class PIDTunerNode(Node):
 
         # Configure these from calibration/lab measurements before using them.
         # None means unset, rather than an experimentally validated value.
-        self.target_accel = (0,005716,0.001353,0.999608)
+        self.target_accel = (0.005716,0.001353,0.999608)
         self.accel_error_scale =  0.05 # Positive normalization scale in g
         self.gyro_variance_scale = 0.30  # Positive scale in (deg/s)^2
         # Stability limits: all three measurements must be below their limits.
