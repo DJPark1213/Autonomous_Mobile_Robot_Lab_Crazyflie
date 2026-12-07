@@ -1,4 +1,0 @@
-[console_scripts]
-fly_node = src.fly_node:main
-pid_tuner = src.pid_tuner:main
-

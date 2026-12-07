@@ -1,1 +1,0 @@
-/home/ubuntu/crazyswarm_ws/src/crazyflie_amr_py/setup.py
