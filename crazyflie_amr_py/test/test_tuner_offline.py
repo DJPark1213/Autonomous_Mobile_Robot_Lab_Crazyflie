@@ -45,6 +45,9 @@ class FakeNode:
     def create_subscription(self, *args):
         return NS()
 
+    def create_publisher(self, *args):
+        return NS(publish=lambda msg: None)
+
     def create_client(self, *args):
         return self.client
 
@@ -73,6 +76,7 @@ namespace = dict(Node=FakeNode, np=np, csv=csv, Path=Path,
                  QoSProfile=lambda **kw: NS(**kw),
                  QoSReliabilityPolicy=NS(BEST_EFFORT=1),
                  LogDataGeneric=object, Twist=object,
+                 String=lambda **kw: NS(**kw),
                  SetParameters=NS(Request=lambda: NS(parameters=[])),
                  Parameter=lambda **kw: NS(**kw),
                  ParameterValue=lambda **kw: NS(**kw),
@@ -118,11 +122,16 @@ class TunerTests(unittest.TestCase):
             setattr(node, name, value)
 
     def confirm(self, node):
+        node.gyro_callback(NS(values=[0., 0., 0.]))
+        node.accel_callback(NS(values=[0., 0., 1.]))
         node.future.ready = True
         node.control_func()
 
     def test_measurement_without_calibration_or_commands(self):
         node = self.node()
+        node.target_accel = None
+        node.accel_error_scale = None
+        node.gyro_variance_scale = None
         node.setup()
         node.control_func()
         self.window(node, commands=False)
@@ -135,6 +144,27 @@ class TunerTests(unittest.TestCase):
         self.assertEqual(float(metrics['pitch_variance']), 0.)
         self.assertEqual(metrics['cost'], '')
         self.assertEqual(metrics['kp'], '')  # Existing drone gains are unknown.
+
+    def test_default_estimates_complete_simulated_tuning(self):
+        node = self.node(False)
+        node.setup()
+        node.vel_callback(NS(linear=NS(z=55000.)))
+        self.confirm(node)
+        self.window(node)
+        self.assertGreater(node.pitch_kp, 0.)
+        self.assertLessEqual(node.pitch_kp, node.kp_step)
+        self.confirm(node)
+        self.window(node, True)
+        self.window(node, True)
+        self.assertEqual(node.tuning_phase, 'TUNE_KD')
+        kp = node.pitch_kp
+        self.assertGreater(node.pitch_kd, 0.)
+        self.assertLessEqual(node.pitch_kd, node.kd_step)
+        self.confirm(node)
+        for _ in range(node.required_stable_windows):
+            self.window(node)
+        self.assertEqual(node.tuning_phase, 'DONE')
+        self.assertEqual(node.pitch_kp, kp)
 
     def test_complete_tuning_flow(self):
         node = self.node(False)

@@ -12,6 +12,8 @@ from rclpy.node import Node
 from rclpy.task import Future
 from rclpy.qos import QoSProfile, QoSReliabilityPolicy
 from geometry_msgs.msg import Twist
+from std_msgs.msg import String
+from rclpy.signals import SignalHandlerOptions
 
 from crazyflie_interfaces.srv import *
 from crazyflie_interfaces.msg import LogDataGeneric
@@ -46,6 +48,14 @@ class PIDTunerNode(Node):
         self.last_command_time = None
         self.request_started_at = None
         self.setup_started_at = time.monotonic()
+        self.initial_gains_confirmed = False
+        self.last_gyro_time = None
+        self.last_accel_time = None
+        self.imu_timeout_s = 1.0
+        self.status_pub = self.create_publisher(String, f'/{self.cf}/pid_tuner/status', 10)
+        self.flight_sub = self.create_subscription(
+            String, f'/{self.cf}/motor_test/state', self.flight_callback, 10)
+        self.heartbeat_timer = self.create_timer(0.2, self.publish_status)
 
         qos_profile    = QoSProfile(depth=10, reliability=QoSReliabilityPolicy.BEST_EFFORT)
         self.gyro_sub  = self.create_subscription(LogDataGeneric, f"/{self.cf}/gyro_data", self.gyro_callback, qos_profile)
@@ -78,8 +88,7 @@ class PIDTunerNode(Node):
         self.oscillating_window_count = 0
         self.required_oscillating_windows = 2  # Provisional confirmation count
 
-        # Configure these from calibration/lab measurements before using them.
-        # None means unset, rather than an experimentally validated value.
+        # Provisional upright calibration; refine from tethered experiments.
         self.target_accel = (0.005716,0.001353,0.999608)
         self.accel_error_scale =  0.05 # Positive normalization scale in g
         self.gyro_variance_scale = 0.30  # Positive scale in (deg/s)^2
@@ -89,14 +98,19 @@ class PIDTunerNode(Node):
         self.mean_pitch_rate_threshold = 0.30  # Absolute mean rate, deg/s
 
         # Oscillation limit = max(absolute floor, ratio * best stable variance).
-        self.oscillation_variance_floor = None  # (deg/s)^2; used without a baseline too
-        self.oscillation_variance_ratio = None  # Dimensionless, greater than 1
+        # Quiet tethered variance was approximately 0.10-0.16 (deg/s)^2.
+        # 1.0 provides initial separation; these are not validated motor-on limits.
+        self.oscillation_variance_floor = 1.0  # (deg/s)^2; also used before a baseline
+        self.oscillation_variance_ratio = 4.0  # Dimensionless baseline multiplier
         self.pitch_rate_deadband = 0.50 # deg/s; ignore reversals inside sensor noise
-        self.min_pitch_reversals = None  # Required sign reversals per window
-        self.kp_step = None
-        self.kd_step = None
-        self.max_kp = None  # Experimentally chosen upper gain limits
-        self.max_kd = None
+        self.min_pitch_reversals = 3  # Significant direction changes per 2 s window
+        # Search choices, not measured gains or manufacturer-approved limits.
+        # Scale reference: Bitcraze CF2 defaults Kp=250, Kd=2.5 (Ki=500).
+        # https://github.com/bitcraze/crazyflie-firmware/blob/master/src/platform/interface/platform_defaults_cf2.h
+        self.kp_step = 10.0  # Current cost rule gives increments of 5-10
+        self.kd_step = 0.1  # Current cost rule gives increments of 0.05-0.1
+        self.max_kp = 400.0  # Provisional search cap, not a physical safety guarantee
+        self.max_kd = 5.0  # Reaching either cap stops gain updates, not motors
 
         # Clients to get/set parameters
         param_names = [
@@ -138,16 +152,71 @@ class PIDTunerNode(Node):
         self.set_future = self.set_client.call_async(self.set_msg)
         self.request_started_at = time.monotonic()
 
+    def settings_valid(self):
+        positive = (self.accel_error_scale, self.gyro_variance_scale,
+                    self.accel_error_threshold, self.gyro_variance_threshold,
+                    self.mean_pitch_rate_threshold, self.oscillation_variance_floor,
+                    self.pitch_rate_deadband, self.kp_step, self.kd_step,
+                    self.max_kp, self.max_kd)
+        if any(value is None or not np.isfinite(value) or value <= 0 for value in positive):
+            return False
+        target = np.asarray(self.target_accel, dtype=float)
+        return (target.shape == (3,) and np.all(np.isfinite(target))
+                and self.oscillation_variance_ratio is not None
+                and np.isfinite(self.oscillation_variance_ratio)
+                and self.oscillation_variance_ratio > 1
+                and isinstance(self.min_pitch_reversals, int)
+                and not isinstance(self.min_pitch_reversals, bool)
+                and self.min_pitch_reversals >= 2
+                and all(isinstance(count, int) and not isinstance(count, bool) and count > 0
+                        for count in (self.required_stable_windows, self.required_oscillating_windows)))
+
+    def flight_callback(self, msg):
+        if (not self.measurement_only and msg.data in ('STOPPING', 'STOPPED', 'ERROR')
+                and self.tuning_phase not in ('DONE', 'ERROR', 'LIMIT_REACHED', 'STOPPED')):
+            self.tuning_phase = 'STOPPED'
+            self.reset_window()
+            self.publish_status()
+
+    def publish_status(self):
+        if self.measurement_only:
+            state = 'MEASURE'
+        elif self.tuning_phase in ('DONE', 'ERROR', 'LIMIT_REACHED', 'STOPPED'):
+            state = self.tuning_phase
+        else:
+            now = time.monotonic()
+            fresh = all(stamp is not None and now - stamp <= self.imu_timeout_s
+                        for stamp in (self.last_gyro_time, self.last_accel_time))
+            if self.initial_gains_confirmed and self.vel_active and not fresh:
+                self.tuning_phase = 'ERROR'
+                self.get_logger().error('IMU stream stale; requesting motor stop.')
+                state = 'ERROR'
+            elif self.initial_gains_confirmed and fresh:
+                state = self.tuning_phase if self.vel_active else 'READY'
+            else:
+                state = 'INITIALIZING'
+        self.status_pub.publish(String(data=state))
+
     def setup(self):
+        if self.tuning_phase in ('DONE', 'ERROR', 'LIMIT_REACHED', 'STOPPED'):
+            self.setup_timer.cancel()
+            return
         if self.measurement_only:
             # Do not overwrite the drone's existing gains, even at startup.
             self.setup_timer.cancel()
             self.cmd_timer = self.create_timer(self.timer_period_s, self.control_func)
             return
+        if not self.settings_valid():
+            self.tuning_phase = 'ERROR'
+            self.get_logger().error('Invalid tuner settings; refusing startup gain writes.')
+            self.setup_timer.cancel()
+            self.publish_status()
+            return
         if time.monotonic() - self.setup_started_at >= self.service_timeout_s:
             self.get_logger().error('Parameter service unavailable; tuning stopped.')
             self.tuning_phase = 'ERROR'
             self.setup_timer.cancel()
+            self.publish_status()
             return
         if self.set_client.service_is_ready():
             self.get_logger().warn("Parameter service ready!")
@@ -176,6 +245,18 @@ class PIDTunerNode(Node):
         self.accel_received = False
 
     def control_func(self):
+        try:
+            self.control_tick()
+        except Exception as error:
+            self.tuning_phase = 'ERROR'
+            self.get_logger().error(f'Tuning failed; requesting motor stop: {error}')
+            raise
+        finally:
+            self.publish_status()
+
+    def control_tick(self):
+        if self.tuning_phase in ('DONE', 'ERROR', 'LIMIT_REACHED', 'STOPPED'):
+            return
         if self.measurement_only:
             now_s = self.get_clock().now().nanoseconds / 1e9
             if self.window_start_s is None or now_s < self.window_start_s:
@@ -206,13 +287,14 @@ class PIDTunerNode(Node):
                     reasons = ([result.reason for result in response.results]
                                if response is not None else ['No response'])
                     raise RuntimeError(str(reasons))
+                self.initial_gains_confirmed = True
             except Exception as error:
                 self.get_logger().error(f'Gain update failed; tuning stopped: {error}')
                 self.tuning_phase = 'ERROR'
             self.set_future = None
             self.reset_window()
 
-        if self.tuning_phase in ('DONE', 'ERROR', 'LIMIT_REACHED'):
+        if self.tuning_phase in ('DONE', 'ERROR', 'LIMIT_REACHED', 'STOPPED'):
             return
         command_fresh = (self.last_command_time is not None
                          and time.monotonic() - self.last_command_time <= self.command_timeout_s)
@@ -404,6 +486,7 @@ class PIDTunerNode(Node):
         if not np.all(np.isfinite(sample)):
             return
         self.write_log('gyro', timestamp, x=sample[0], y=sample[1], z=sample[2])
+        self.last_gyro_time = time.monotonic()
         self.gyro_samples.append((timestamp, sample))
         cutoff = timestamp - self.window_duration_s
         self.gyro_samples[:] = [entry for entry in self.gyro_samples if entry[0] >= cutoff]
@@ -423,6 +506,7 @@ class PIDTunerNode(Node):
         if not np.all(np.isfinite(sample)):
             return
         self.write_log('accel', timestamp, x=sample[0], y=sample[1], z=sample[2])
+        self.last_accel_time = time.monotonic()
         self.accel_samples.append((timestamp, sample))
         cutoff = timestamp - self.window_duration_s
         self.accel_samples[:] = [entry for entry in self.accel_samples if entry[0] >= cutoff]
@@ -437,13 +521,20 @@ class PIDTunerNode(Node):
         self.vel_active = msg.linear.z > 0.0
         
 def main(args=None):
-    rclpy.init(args=args)
+    rclpy.init(args=args, signal_handler_options=SignalHandlerOptions.NO)
     
     pid_tune_node = PIDTunerNode()
-    rclpy.spin(pid_tune_node)
-
-    pid_tune_node.destroy_node()
-    rclpy.shutdown()
+    try:
+        rclpy.spin(pid_tune_node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if not pid_tune_node.measurement_only:
+            pid_tune_node.tuning_phase = 'STOPPED'
+            pid_tune_node.publish_status()
+        pid_tune_node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
 
 if __name__ == '__main__':
     main()

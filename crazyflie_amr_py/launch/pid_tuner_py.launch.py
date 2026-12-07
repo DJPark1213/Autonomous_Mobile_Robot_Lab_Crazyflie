@@ -26,7 +26,11 @@ def generate_launch_description():
         namespace='',
         executable='fly_node',
         name='fly_node',
-        condition=UnlessCondition(measurement_only)
+        condition=UnlessCondition(measurement_only),
+        parameters=[{
+            'thrust': ParameterValue(LaunchConfiguration('thrust'), value_type=float),
+            'max_run_s': ParameterValue(LaunchConfiguration('max_run_s'), value_type=float),
+        }]
     )
 
     pid_tuner = Node(
@@ -40,6 +44,10 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('measurement_only', default_value='true',
                               description='Record IMU data without arming or changing gains'),
+        DeclareLaunchArgument('thrust', default_value='55000.0',
+                              description='Constant legacy thrust command during tuning'),
+        DeclareLaunchArgument('max_run_s', default_value='30.0',
+                              description='Maximum seconds of nonzero thrust before stopping'),
         crazyflie_launch,
         fly_node,
         pid_tuner
