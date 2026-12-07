@@ -29,7 +29,10 @@ class PIDTunerNode(Node):
     def __init__(self, cf_name = 'cf10'):
         super().__init__('pid_tuner')
         self.cf = cf_name
-        self.measurement_only = self.declare_parameter('measurement_only', True).value
+        # Bare `ros2 run ... pid_tuner` is the lab tuning command. The launch
+        # file still explicitly defaults to measurement-only for recording.
+        self.measurement_only = self.declare_parameter('measurement_only', False).value
+        self.last_readiness_reason = None
         self.service_timeout_s = self.declare_parameter('service_timeout_s', 5.0).value
         self.command_timeout_s = self.declare_parameter('command_timeout_s', 0.5).value
         if self.service_timeout_s <= 0 or self.command_timeout_s <= 0:
@@ -126,6 +129,9 @@ class PIDTunerNode(Node):
         self.set_msg          = SetParameters.Request()
         self.param_set_params = [Parameter(name=nm, value=ParameterValue(type=ParameterType.PARAMETER_DOUBLE)) for nm in param_names]
         self.set_future       = None
+        self.get_logger().info(
+            'Mode: recording only; no gain writes' if self.measurement_only
+            else 'Mode: tuning; starting gains will be written, waiting for flight node')
 
         # ------------------------------------- #
         # Optional: Add variables you want here #
@@ -195,6 +201,22 @@ class PIDTunerNode(Node):
                 state = self.tuning_phase if self.vel_active else 'READY'
             else:
                 state = 'INITIALIZING'
+        if state == 'INITIALIZING':
+            missing = []
+            if not self.initial_gains_confirmed:
+                missing.append('initial gain update not yet confirmed')
+            now = time.monotonic()
+            for name, stamp in (('gyro', self.last_gyro_time), ('acceleration', self.last_accel_time)):
+                if stamp is None:
+                    missing.append(f'no {name} messages received')
+                elif now - stamp > self.imu_timeout_s:
+                    missing.append(f'{name} messages are stale')
+            reason = '; '.join(missing)
+        else:
+            reason = state
+        if reason != self.last_readiness_reason:
+            self.get_logger().info(f'Tuner status: {state}: {reason}')
+            self.last_readiness_reason = reason
         self.status_pub.publish(String(data=state))
 
     def setup(self):

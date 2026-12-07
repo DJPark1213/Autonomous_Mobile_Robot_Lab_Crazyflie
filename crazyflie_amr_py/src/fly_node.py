@@ -46,6 +46,7 @@ class FlyNode(Node):
         self.disarm_requested = False
         self.disarm_future = None
         self.stop_reason = ''
+        self.last_wait_report = None
         self.ctrl_timer = self.create_timer(0.01, self.control_func)
         self.get_logger().info(
             f'Waiting for tuner readiness; fixed thrust={self.fly_active_thrust}, '
@@ -90,6 +91,17 @@ class FlyNode(Node):
         if self.state in ('ARMING', 'ZEROING', 'RUNNING') and not fresh:
             self.stop('Tuner heartbeat timed out')
         if self.state == 'WAITING':
+            if not fresh:
+                wait_reason = 'no fresh tuner heartbeat; start pid_tuner in another terminal'
+            elif self.tuner_status != 'READY':
+                wait_reason = f'tuner status is {self.tuner_status}; see tuner terminal for details'
+            elif not self.arm_client.service_is_ready():
+                wait_reason = f'arming service /{self.cf}/arm is unavailable'
+            else:
+                wait_reason = 'tuner ready; requesting arming'
+            if wait_reason != self.last_wait_report:
+                self.get_logger().info(wait_reason)
+                self.last_wait_report = wait_reason
             if now - self.created_at >= self.startup_timeout_s:
                 self.stop('Startup readiness timed out')
             elif fresh and self.tuner_status == 'READY' and self.arm_client.service_is_ready():

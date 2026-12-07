@@ -66,9 +66,24 @@ not a calibrated hover value. `max_run_s` defaults to 30 seconds, measured from
 the start of nonzero thrust. This bounds an initial trial and may stop before
 the tuning search completes. Use `max_run_s:=3.0` for a short motor-response
 trial, not a full tuning run. Measurement-only mode remains the launch default.
-Do not start a second driver if one is already running. For separate terminals
-with an existing driver, start the tuner with `measurement_only:=false` and
-then `ros2 run crazyflie_amr_py fly_node --ros-args -p thrust:=55000.0 -p max_run_s:=30.0`.
+Do not start a second driver if one is already running. For separate terminals,
+source `~/crazyswarm_ws/install/setup.bash` in each, then run:
+
+```bash
+# Terminal 1
+ros2 launch crazyflie launch_amr_lab.py
+# Terminal 2: tuning is now the standalone node default; writes starting gains
+ros2 run crazyflie_amr_py pid_tuner
+# Terminal 3: fixed thrust 55000, maximum 30 seconds, waits for tuner READY
+ros2 run crazyflie_amr_py fly_node
+```
+
+For recording without gain writes, explicitly pass `measurement_only:=true`
+to the standalone tuner. The combined launch still defaults to measurement-only.
+The flight node's initial "Waiting for tuner readiness" message is informational,
+not a failure. Subsequent messages explain whether a heartbeat, READY status,
+or the arming service is missing; the tuner reports missing/stale sensor streams
+and pending initial gain confirmation. Restart both test nodes between runs.
 
 The tuner has a 5-second service availability/request timeout. It requires a
 positive thrust command received within the last 0.5 seconds; stale commands

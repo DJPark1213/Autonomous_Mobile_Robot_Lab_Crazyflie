@@ -145,6 +145,14 @@ class TunerTests(unittest.TestCase):
         self.assertEqual(metrics['cost'], '')
         self.assertEqual(metrics['kp'], '')  # Existing drone gains are unknown.
 
+    def test_bare_node_defaults_to_tuning(self):
+        FakeNode.overrides = dict(csv_path=str(Path(self.temp.name) / 'default.csv'))
+        node = Tuner()
+        self.addCleanup(node.destroy_node)
+        self.assertFalse(node.measurement_only)
+        self.assertEqual(node.tuning_phase, 'TUNE_KP')
+        self.assertEqual(node.requests, [])  # Setup callback has not run yet.
+
     def test_default_estimates_complete_simulated_tuning(self):
         node = self.node(False)
         node.setup()
