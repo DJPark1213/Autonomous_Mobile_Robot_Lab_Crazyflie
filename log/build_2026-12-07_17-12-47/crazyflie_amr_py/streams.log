@@ -1,0 +1,26 @@
+[0.447s] Invoking command in '/home/ubuntu/crazyswarm_ws/src/build/crazyflie_amr_py': PYTHONPATH=/home/ubuntu/crazyswarm_ws/src/build/crazyflie_amr_py/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/ubuntu/crazyswarm_ws/src/install/crazyflie_amr_py/lib/python3.10/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py develop --editable --build-directory /home/ubuntu/crazyswarm_ws/src/build/crazyflie_amr_py/build --no-deps symlink_data
+[0.636s] running develop
+[0.753s] running egg_info
+[0.753s] creating crazyflie_amr_py.egg-info
+[0.754s] writing crazyflie_amr_py.egg-info/PKG-INFO
+[0.754s] writing dependency_links to crazyflie_amr_py.egg-info/dependency_links.txt
+[0.754s] writing entry points to crazyflie_amr_py.egg-info/entry_points.txt
+[0.754s] writing requirements to crazyflie_amr_py.egg-info/requires.txt
+[0.754s] writing top-level names to crazyflie_amr_py.egg-info/top_level.txt
+[0.754s] writing manifest file 'crazyflie_amr_py.egg-info/SOURCES.txt'
+[0.755s] reading manifest file 'crazyflie_amr_py.egg-info/SOURCES.txt'
+[0.755s] writing manifest file 'crazyflie_amr_py.egg-info/SOURCES.txt'
+[0.756s] running build_ext
+[0.756s] Creating /home/ubuntu/crazyswarm_ws/src/install/crazyflie_amr_py/lib/python3.10/site-packages/crazyflie-amr-py.egg-link (link to .)
+[0.757s] Installing fly_node script to /home/ubuntu/crazyswarm_ws/src/install/crazyflie_amr_py/lib/crazyflie_amr_py
+[0.757s] Installing pid_tuner script to /home/ubuntu/crazyswarm_ws/src/install/crazyflie_amr_py/lib/crazyflie_amr_py
+[0.757s] 
+[0.757s] Installed /home/ubuntu/crazyswarm_ws/src/build/crazyflie_amr_py
+[0.757s] running symlink_data
+[0.757s] creating /home/ubuntu/crazyswarm_ws/src/install/crazyflie_amr_py/share/ament_index
+[0.757s] creating /home/ubuntu/crazyswarm_ws/src/install/crazyflie_amr_py/share/ament_index/resource_index
+[0.757s] creating /home/ubuntu/crazyswarm_ws/src/install/crazyflie_amr_py/share/ament_index/resource_index/packages
+[0.757s] symbolically linking /home/ubuntu/crazyswarm_ws/src/build/crazyflie_amr_py/resource/crazyflie_amr_py -> /home/ubuntu/crazyswarm_ws/src/install/crazyflie_amr_py/share/ament_index/resource_index/packages
+[0.757s] symbolically linking /home/ubuntu/crazyswarm_ws/src/build/crazyflie_amr_py/package.xml -> /home/ubuntu/crazyswarm_ws/src/install/crazyflie_amr_py/share/crazyflie_amr_py
+[0.757s] symbolically linking /home/ubuntu/crazyswarm_ws/src/build/crazyflie_amr_py/launch/pid_tuner_py.launch.py -> /home/ubuntu/crazyswarm_ws/src/install/crazyflie_amr_py/share/crazyflie_amr_py
+[0.777s] Invoked command in '/home/ubuntu/crazyswarm_ws/src/build/crazyflie_amr_py' returned '0': PYTHONPATH=/home/ubuntu/crazyswarm_ws/src/build/crazyflie_amr_py/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/ubuntu/crazyswarm_ws/src/install/crazyflie_amr_py/lib/python3.10/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py develop --editable --build-directory /home/ubuntu/crazyswarm_ws/src/build/crazyflie_amr_py/build --no-deps symlink_data

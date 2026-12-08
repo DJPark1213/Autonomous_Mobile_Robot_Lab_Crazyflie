@@ -22,7 +22,7 @@ from rcl_interfaces.srv import *
 from rcl_interfaces.msg import *
 
 
-START_Kp = 0.0
+START_Kp = 75.0
 START_Kd = 0.0
 
 class PIDTunerNode(Node):
@@ -110,10 +110,10 @@ class PIDTunerNode(Node):
         # Search choices, not measured gains or manufacturer-approved limits.
         # Scale reference: Bitcraze CF2 defaults Kp=250, Kd=2.5 (Ki=500).
         # https://github.com/bitcraze/crazyflie-firmware/blob/master/src/platform/interface/platform_defaults_cf2.h
-        self.kp_step = 10.0  # Current cost rule gives increments of 5-10
-        self.kd_step = 0.1  # Current cost rule gives increments of 0.05-0.1
-        self.max_kp = 400.0  # Provisional search cap, not a physical safety guarantee
-        self.max_kd = 5.0  # Reaching either cap stops gain updates, not motors
+        self.kp_step = 5.0  # Current cost rule gives increments of 5-10
+        self.kd_step = 0.05  # Current cost rule gives increments of 0.05-0.1
+        self.max_kp = 100.0  # Provisional search cap, not a physical safety guarantee
+        self.max_kd = 2.0  # Reaching either cap stops gain updates, not motors
 
         # Clients to get/set parameters
         param_names = [
